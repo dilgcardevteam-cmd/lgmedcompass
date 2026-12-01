@@ -764,6 +764,36 @@
         resourcesSubmenu.hidden = isExpanded;
     }
 
+    // ---------- SIDEBAR HOVER EXPAND ----------
+    (function () {
+        const sidebar = document.getElementById('sidebar');
+        if (!sidebar) return;
+
+        let openedByHover = false;
+        const canHover = () => window.matchMedia('(min-width: 769px)').matches;
+
+        sidebar.addEventListener('mouseenter', () => {
+            if (!canHover() || document.body.classList.contains('sidebar-open')) return;
+            document.body.classList.add('sidebar-open');
+            openedByHover = true;
+        });
+
+        sidebar.addEventListener('mouseleave', () => {
+            if (!openedByHover) return;
+            openedByHover = false;
+            if (document.body.classList.contains('sidebar-open')) {
+                toggleSidebar();
+            }
+        });
+
+        // A manual toggle or Resources click pins the sidebar open
+        document.addEventListener('click', (event) => {
+            if (event.target.closest('.resources-toggle') || event.target.closest('[onclick="toggleSidebar()"]')) {
+                openedByHover = false;
+            }
+        }, true);
+    })();
+
     // ---------- DISMISS STORAGE (for event toasts) ----------
     function getDismissedKeys() {
         const stored = localStorage.getItem('dismissedTodayEvents');
