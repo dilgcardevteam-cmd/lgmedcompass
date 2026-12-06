@@ -237,6 +237,11 @@ Route::middleware(['auth', 'verified', 'approved', 'tech_inspector.readonly'])->
             ->name('account-management.force-delete');
         Route::patch('/users/{user}/approve', [AccountManagementController::class, 'approve'])->name('users.approve');
         Route::patch('/users/{user}/decline', [AccountManagementController::class, 'decline'])->name('users.decline');
+        Route::post('/account-management/verify-password', [AccountManagementController::class, 'verifyPassword'])
+            ->middleware('throttle:10,1')
+            ->name('account-management.verify-password');
+        Route::patch('/account-management/{user}/account', [AccountManagementController::class, 'updateAccount'])
+            ->name('account-management.update-account');
         Route::patch('/account-management/{user}/update-section', [AccountManagementController::class, 'updateSection']);
         Route::patch('/account-management/{user}/nickname', [AccountManagementController::class, 'updateNickname']);
         Route::patch('/account-management/{user}/role', [AccountManagementController::class, 'updateRole']);

@@ -7,7 +7,8 @@
         <div class="lr-page" style="max-width: 1400px; margin: 0 auto;">
             <div class="lr-head">
                 <div>
-                    <h1>1ClickMe</h1>
+                    <h1 style="font-size: 2.75rem; font-weight: 800; line-height: 1.1; color: #78350f;">1ClickMe</h1>
+                    <p style="margin: .35rem 0 0; color: #92400e; font-size: 1.05rem; font-weight: 600;">One Consolidated Links for Information Collection and Knowledge Management Efforts</p>
                     <p style="margin: .25rem 0 0; color: #6b7280; font-size: .9rem;">Reports required from the Local Governance Monitoring and Evaluation Division. View only.</p>
                 </div>
             </div>

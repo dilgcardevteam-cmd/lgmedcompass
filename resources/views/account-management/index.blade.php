@@ -26,6 +26,10 @@ setTimeout(() => {
         window.updateRoleUrl = function(userId) {
             return '{{ url("account-management") }}/' + userId + '/role';
         };
+        window.verifyPasswordUrl = '{{ route("account-management.verify-password") }}';
+        window.updateAccountUrl = function(userId) {
+            return '{{ url("account-management") }}/' + userId + '/account';
+        };
         window.sectionsData = {!! json_encode($sections->map(fn($s) => ['id' => $s->id, 'name' => $s->name])->values()) !!};
         window.rolesData = {!! json_encode(['Pending', 'Employee', 'Technical Inspector', 'Admin']) !!};
     </script>
@@ -215,7 +219,7 @@ setTimeout(() => {
                 </div>
 
                 @forelse ($users as $managedUser)
-                    <div class="account-row" data-user-id="{{ $managedUser->id }}" data-section-id="{{ $managedUser->section_id ?? '' }}" data-role="{{ $managedUser->role }}" data-nickname="{{ $managedUser->nickname ?? '' }}">
+                    <div class="account-row" data-user-id="{{ $managedUser->id }}" data-section-id="{{ $managedUser->section_id ?? '' }}" data-role="{{ $managedUser->role }}" data-nickname="{{ $managedUser->nickname ?? '' }}" data-first-name="{{ $managedUser->first_name }}" data-last-name="{{ $managedUser->last_name }}" data-username="{{ $managedUser->username }}" data-email="{{ $managedUser->email }}" data-position="{{ $managedUser->position ?? '' }}" data-birthdate="{{ $managedUser->birthdate?->format('Y-m-d') }}">
                         <div class="account-cell user-cell" data-label="User">
                             <p class="account-name">{{ $managedUser->first_name }} {{ $managedUser->last_name }}</p>
                             <p class="account-position nickname-display">Nickname: {{ $managedUser->nickname ?: '—' }}</p>
@@ -257,6 +261,87 @@ setTimeout(() => {
     </div>
 
     
+
+<!-- Edit Account Modal -->
+<div class="modal" id="accountEditModal">
+    <div class="modal-content">
+        <form id="accountEditForm" autocomplete="off">
+            <div class="modal-header">
+                <span>Edit Account — <span id="accountEditName"></span></span>
+                <i class="bi bi-x-lg" data-account-edit-close></i>
+            </div>
+            <div class="modal-body">
+                <div id="accountEditError" role="alert" style="display:none; margin-bottom:12px; padding:8px 12px; border-radius:8px; background:#fef2f2; color:#b91c1c; font-size:.85rem;"></div>
+
+                <div id="accountFieldsStep" style="display:none;">
+                    <div class="account-edit-grid">
+                        <div class="account-edit-field">
+                            <label for="accountEditFirstName">First name *</label>
+                            <input type="text" id="accountEditFirstName" maxlength="255">
+                        </div>
+                        <div class="account-edit-field">
+                            <label for="accountEditLastName">Last name *</label>
+                            <input type="text" id="accountEditLastName" maxlength="255">
+                        </div>
+                        <div class="account-edit-field">
+                            <label for="accountEditNickname">Nickname</label>
+                            <input type="text" id="accountEditNickname" maxlength="255" placeholder="Nickname (optional)">
+                        </div>
+                        <div class="account-edit-field">
+                            <label for="accountEditBirthdate">Birthdate</label>
+                            <input type="date" id="accountEditBirthdate">
+                        </div>
+                        <div class="account-edit-field">
+                            <label for="accountEditEmail">Email *</label>
+                            <input type="email" id="accountEditEmail" maxlength="255">
+                        </div>
+                        <div class="account-edit-field">
+                            <label for="accountEditUsername">Username *</label>
+                            <input type="text" id="accountEditUsername" maxlength="255">
+                        </div>
+                        <div class="account-edit-field full">
+                            <label for="accountEditPosition">Position</label>
+                            <input type="text" id="accountEditPosition" maxlength="255">
+                        </div>
+                        <div class="account-edit-field">
+                            <label for="accountEditSection">Section</label>
+                            <select id="accountEditSection"></select>
+                        </div>
+                        <div class="account-edit-field">
+                            <label for="accountEditRole">Role</label>
+                            <select id="accountEditRole"></select>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="accountPasswordStep">
+                    <p style="font-size:.9rem; margin-bottom:12px;">For security, enter your admin password to proceed with editing this account.</p>
+                    <div class="account-edit-field">
+                        <label for="accountEditPassword">Your password</label>
+                        <input type="password" id="accountEditPassword" autocomplete="current-password">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-gold" data-account-edit-close>Cancel</button>
+                <button type="button" class="btn-save" id="accountEditNext">Continue</button>
+                <button type="button" class="btn-save" id="accountEditSave" style="display:none;"><i class="bi bi-check-lg"></i> Save changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+    #accountEditModal .modal-content { max-width: 640px; max-height: 90vh; overflow-y: auto; }
+    .account-edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+    .account-edit-grid .full { grid-column: 1 / -1; }
+    .account-edit-field { margin-bottom: 14px; }
+    .account-edit-field label { display: block; font-size: .8rem; font-weight: 600; color: #6b7280; margin-bottom: 4px; }
+    .account-edit-field input, .account-edit-field select { width: 100%; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 10px; font-size: .9rem; }
+    .btn-save { background: #f59e0b; border: none; color: #fff; padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .btn-save:hover { background: #d97706; }
+    .btn-save:disabled { opacity: .6; cursor: not-allowed; }
+</style>
 
 <!-- Reusable Confirmation Modal -->
 <div class="modal" id="confirmModal">

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateUserAccountRequest;
 use App\Http\Requests\UpdateUserRoleRequest;
 use App\Models\Section;
 use App\Models\User;
@@ -11,6 +12,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AccountManagementController extends Controller
 {
@@ -240,6 +242,86 @@ class AccountManagementController extends Controller
         }
 
         return back()->with('status', 'Section updated successfully.');
+    }
+
+    /**
+     * Check the admin's password before the edit form is shown.
+     */
+    public function verifyPassword(Request $request): JsonResponse
+    {
+        $this->authorizeAccess('write');
+
+        $request->validate(['password' => ['required', 'string', 'current_password']], [
+            'password.required' => 'Please enter your password to continue.',
+            'password.current_password' => 'The password you entered is incorrect.',
+        ]);
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Update a user's nickname, section and role after verifying the admin's password.
+     */
+    public function updateAccount(UpdateUserAccountRequest $request, User $user): JsonResponse
+    {
+        $this->authorizeAccess('write');
+
+        $validated = $request->validated();
+        $newRole = $validated['role'];
+        $newSectionId = $validated['section_id'] ?? null;
+        $roleChanged = $newRole !== $user->role;
+        $isNewRoleAdmin = $newRole === 'Admin';
+        $isTargetCurrentlyAdmin = $user->role === 'Admin';
+        $transferringAdmin = false;
+
+        if ($roleChanged && auth()->id() === $user->id) {
+            return $this->accountError('You cannot change your own role.', 403);
+        }
+
+        if ($roleChanged && $isNewRoleAdmin && ! $isTargetCurrentlyAdmin && User::where('role', 'Admin')->count() >= 1) {
+            if (! $request->boolean('confirm_admin_transfer')) {
+                return $this->accountError('Please confirm that you want to transfer the Administrative role to this user.', 409);
+            }
+            $transferringAdmin = true;
+        }
+
+        if ($roleChanged && ! $isNewRoleAdmin && $isTargetCurrentlyAdmin && User::where('role', 'Admin')->count() <= 1) {
+            return $this->accountError('You cannot remove the only remaining admin.', 422);
+        }
+
+        if (in_array((int) $newSectionId, [1, 2], true)
+            && User::where('section_id', $newSectionId)->where('id', '!=', $user->id)->exists()) {
+            return $this->accountError('Section already has a user assigned. Only one user can be in this section.', 422);
+        }
+
+        DB::transaction(function () use ($user, $validated, $roleChanged, $transferringAdmin, $newRole, $newSectionId): void {
+            if ($transferringAdmin) {
+                User::where('role', 'Admin')->update(['role' => 'Employee']);
+            }
+
+            $user->update([
+                'first_name' => $validated['first_name'],
+                'last_name' => $validated['last_name'],
+                'username' => $validated['username'],
+                'email' => $validated['email'],
+                'position' => $validated['position'] ?? null,
+                'birthdate' => $validated['birthdate'] ?? null,
+                'nickname' => $validated['nickname'] ?? null,
+                'section_id' => $newSectionId,
+                'role' => $roleChanged ? $newRole : $user->role,
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Account updated successfully.',
+            'admin_transferred' => $transferringAdmin,
+        ]);
+    }
+
+    private function accountError(string $message, int $status): JsonResponse
+    {
+        return response()->json(['success' => false, 'message' => $message], $status);
     }
 
     public function updateNickname(Request $request, User $user): JsonResponse

@@ -261,265 +261,211 @@ document.addEventListener('DOMContentLoaded', function () {
     const sectionsData = window.sectionsData || [];
     const rolesData = window.rolesData || [];
 
-    function buildSectionSelect(currentSectionId) {
-        let html = `<select class="edit-section-select form-select">`;
-        html += `<option value="">No Section</option>`;
-        sectionsData.forEach(section => {
-            const selected = (currentSectionId == section.id) ? 'selected' : '';
-            html += `<option value="${section.id}" ${selected}>${escapeHtml(section.name)}</option>`;
-        });
-        html += `</select>`;
-        return html;
+    const editModal = document.getElementById('accountEditModal');
+    const editForm = document.getElementById('accountEditForm');
+    const editError = document.getElementById('accountEditError');
+    const passwordStep = document.getElementById('accountPasswordStep');
+    const fieldsStep = document.getElementById('accountFieldsStep');
+    const nextBtn = document.getElementById('accountEditNext');
+    const saveBtn = document.getElementById('accountEditSave');
+    const editFields = {
+        first_name: document.getElementById('accountEditFirstName'),
+        last_name: document.getElementById('accountEditLastName'),
+        nickname: document.getElementById('accountEditNickname'),
+        birthdate: document.getElementById('accountEditBirthdate'),
+        email: document.getElementById('accountEditEmail'),
+        username: document.getElementById('accountEditUsername'),
+        position: document.getElementById('accountEditPosition'),
+        section: document.getElementById('accountEditSection'),
+        role: document.getElementById('accountEditRole'),
+        password: document.getElementById('accountEditPassword'),
+    };
+    const textFieldData = {
+        first_name: 'firstName',
+        last_name: 'lastName',
+        nickname: 'nickname',
+        birthdate: 'birthdate',
+        email: 'email',
+        username: 'username',
+        position: 'position',
+    };
+    let editingRow = null;
+    let editingOriginal = null;
+
+    function buildOptions(select, items, selectedValue) {
+        select.innerHTML = items.map(item =>
+            `<option value="${escapeHtml(item.value)}" ${String(selectedValue) === String(item.value) ? 'selected' : ''}>${escapeHtml(item.label)}</option>`
+        ).join('');
     }
 
-    function buildRoleSelect(currentRole) {
-        let html = `<select class="edit-role-select form-select">`;
-        rolesData.forEach(role => {
-            const selected = (currentRole === role) ? 'selected' : '';
-            html += `<option value="${role}" ${selected}>${role}</option>`;
-        });
-        html += `</select>`;
-        return html;
+    function showEditError(message) {
+        editError.textContent = message || '';
+        editError.style.display = message ? 'block' : 'none';
     }
 
-    async function saveRowChanges(row, oldSectionId, oldRole, oldNickname) {
-        const userId = row.dataset.userId;
-        const sectionSelect = row.querySelector('.edit-section-select');
-        const roleSelect = row.querySelector('.edit-role-select');
-        const nicknameInput = row.querySelector('.edit-nickname-input');
+    function setEditStep(step) {
+        const isPassword = step === 'password';
+        fieldsStep.style.display = isPassword ? 'none' : 'block';
+        passwordStep.style.display = isPassword ? 'block' : 'none';
+        nextBtn.style.display = isPassword ? '' : 'none';
+        saveBtn.style.display = isPassword ? 'none' : '';
+        showEditError('');
+        if (isPassword) editFields.password.focus();
+    }
 
-        if (!sectionSelect || !roleSelect || !nicknameInput) {
-            console.error('Could not find account edit fields');
+    function closeEditModal() {
+        editModal.classList.remove('show');
+        editForm.reset();
+        editingRow = null;
+    }
+
+    function openEditModal(row) {
+        editingRow = row;
+        editingOriginal = {
+            sectionId: row.dataset.sectionId || '',
+            role: row.dataset.role,
+        };
+        Object.entries(textFieldData).forEach(([field, dataKey]) => {
+            editingOriginal[field] = row.dataset[dataKey] || '';
+            editFields[field].value = editingOriginal[field];
+        });
+        const name = row.querySelector('.account-name').textContent.trim();
+        document.getElementById('accountEditName').textContent = name;
+        buildOptions(editFields.section, [{ value: '', label: 'No Section' }].concat(
+            sectionsData.map(s => ({ value: s.id, label: s.name }))
+        ), editingOriginal.sectionId);
+        buildOptions(editFields.role, rolesData.filter(r => r !== 'Pending' || r === editingOriginal.role)
+            .map(r => ({ value: r, label: r })), editingOriginal.role);
+        editFields.password.value = '';
+        setEditStep('password');
+        editModal.classList.add('show');
+    }
+
+    async function verifyPasswordAndContinue() {
+        if (!editFields.password.value) {
+            showEditError('Please enter your password to continue.');
             return;
         }
 
-        const newSectionId = sectionSelect.value;
-        const newRole = roleSelect.value;
-        const newNickname = nicknameInput.value.trim();
+        nextBtn.disabled = true;
+        try {
+            const res = await fetch(window.verifyPasswordUrl, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ password: editFields.password.value })
+            });
+            const data = await res.json().catch(() => ({}));
 
-        // ---------- Admin Transfer Confirmation ----------
-        const isCurrentUserAdmin = window.currentUserRole === 'Admin';
-        const targetUserId = parseInt(userId);
-        const isTargetSelf = targetUserId === window.currentUserId;
-        const isNewRoleAdmin = newRole === 'Admin';
-        const isOldRoleAdmin = oldRole === 'Admin';
+            if (!res.ok) {
+                const firstError = data.errors ? Object.values(data.errors)[0][0] : null;
+                showEditError(firstError || data.message || `Error ${res.status}`);
+                editFields.password.select();
+                return;
+            }
 
-        let confirmAdminTransfer = false;
+            setEditStep('fields');
+        } catch (error) {
+            showEditError('Failed to verify password. Please try again.');
+        } finally {
+            nextBtn.disabled = false;
+        }
+    }
 
-        if (isNewRoleAdmin && !isOldRoleAdmin && isCurrentUserAdmin && !isTargetSelf && window.adminCount >= 1) {
+    async function submitAccountEdit() {
+        const userId = editingRow.dataset.userId;
+        const newRole = editFields.role.value;
+        const payload = {
+            _method: 'PATCH',
+            section_id: editFields.section.value,
+            role: newRole,
+            password: editFields.password.value,
+        };
+        Object.keys(textFieldData).forEach(field => {
+            payload[field] = editFields[field].value.trim();
+        });
+
+        if (!payload.password) {
+            showEditError('Please enter your password to confirm the changes.');
+            return;
+        }
+
+        const isAdminTransfer = newRole === 'Admin' && editingOriginal.role !== 'Admin'
+            && parseInt(userId) !== window.currentUserId && window.adminCount >= 1;
+        if (isAdminTransfer) {
             const confirmed = await showConfirmModal({
                 title: 'Transfer Administrative Role',
                 message: 'Are you sure you want to pass the Administrative role to this user? You will lose admin privileges.',
                 confirmText: 'Transfer',
                 warning: 'This action cannot be undone.'
             });
-            if (!confirmed) {
-                cancelRowEdit(row);
-                return;
-            }
-            confirmAdminTransfer = true;
-        }
-        // ------------------------------------------------
-
-        const saveBtn = row.querySelector('.save-row-btn');
-        const cancelBtn = row.querySelector('.cancel-row-btn');
-        if (saveBtn) saveBtn.disabled = true;
-        if (cancelBtn) cancelBtn.disabled = true;
-        if (saveBtn) saveBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Saving...';
-
-        const requests = [];
-        if (newSectionId != oldSectionId) {
-            requests.push(fetch(window.updateSectionUrl(userId), {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({ _method: 'PATCH', section_id: newSectionId })
-            }));
-        }
-        if (newRole != oldRole) {
-            const rolePayload = { _method: 'PATCH', role: newRole };
-            if (confirmAdminTransfer) {
-                rolePayload.confirm_admin_transfer = true;
-            }
-            requests.push(fetch(window.updateRoleUrl(userId), {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify(rolePayload)
-            }));
-        }
-        if (newNickname !== oldNickname) {
-            requests.push(fetch(window.updateNicknameUrl(userId), {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({ _method: 'PATCH', nickname: newNickname })
-            }));
+            if (!confirmed) return;
+            payload.confirm_admin_transfer = true;
         }
 
-        if (requests.length === 0) {
-            cancelRowEdit(row);
-            return;
-        }
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Saving...';
 
         try {
-            const responses = await Promise.all(requests);
-            const messages = [];
+            const res = await fetch(window.updateAccountUrl(userId), {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
 
-            for (const res of responses) {
-                if (!res.ok) {
-                    let errorMsg = `Error ${res.status}`;
-                    try {
-                        const errorData = await res.json();
-                        errorMsg = errorData.message || errorMsg;
-                    } catch (e) {}
-                    throw new Error(errorMsg);
+            if (!res.ok) {
+                const firstError = data.errors ? Object.values(data.errors)[0][0] : null;
+                if (data.errors && data.errors.password) {
+                    setEditStep('password');
                 }
-                const data = await res.json();
-                messages.push(data.message);
+                showEditError(firstError || data.message || `Error ${res.status}`);
+                return;
             }
 
-            if (newSectionId != oldSectionId) row.dataset.sectionId = newSectionId;
-            if (newRole != oldRole) row.dataset.role = newRole;
-            if (newNickname !== oldNickname) row.dataset.nickname = newNickname;
+            closeEditModal();
+            showDynamicToast(data.message, 'success');
 
-            cancelRowEdit(row);
-            showDynamicToast(messages.join(' '), 'success');
-
-            if (confirmAdminTransfer) {
-                window.adminCount = 1;
-                window.currentUserRole = 'Employee';
-                // Redirect demoted admin to dashboard after a short delay to see the toast
-                setTimeout(() => {
-                    window.location.href = window.dashboardUrl;
-                }, 1500);
+            if (data.admin_transferred) {
+                setTimeout(() => { window.location.href = window.dashboardUrl; }, 1500);
             } else {
-                // For non-transfer updates, optionally reload or just stay
-                // If you want to reflect changes without full reload, you can skip reload
-                // But to keep filters/state, a reload is fine
                 setTimeout(() => location.reload(), 500);
             }
         } catch (error) {
-            showDynamicToast(error.message || "Failed to update. Please try again.", 'error');
-            cancelRowEdit(row);
+            showEditError('Failed to update. Please try again.');
+        } finally {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '<i class="bi bi-check-lg"></i> Save changes';
         }
     }
 
-    function cancelRowEdit(row, originalSectionHtml, originalRoleHtml, originalActionsHtml) {
-        const nicknameDisplay = row.querySelector('.nickname-display');
-        const sectionCell = row.querySelector('.section-cell');
-        const roleCell = row.querySelector('.role-cell');
-        const actionsCell = row.querySelector('.actions-cell');
-
-        if (originalSectionHtml !== undefined && sectionCell) {
-            sectionCell.innerHTML = originalSectionHtml;
-        } else {
-            const sectionId = row.dataset.sectionId;
-            const section = window.sectionsData.find(s => s.id == sectionId);
-            const sectionName = section ? section.name : 'No Section';
-            if (sectionCell) {
-                sectionCell.innerHTML = `<span class="section-display">${escapeHtml(sectionName)}</span>`;
+    if (editModal) {
+        nextBtn.addEventListener('click', verifyPasswordAndContinue);
+        saveBtn.addEventListener('click', submitAccountEdit);
+        editForm.addEventListener('submit', event => {
+            event.preventDefault();
+            if (passwordStep.style.display !== 'none') {
+                verifyPasswordAndContinue();
+            } else {
+                submitAccountEdit();
             }
-        }
-
-        if (originalRoleHtml !== undefined && roleCell) {
-            roleCell.innerHTML = originalRoleHtml;
-        } else {
-            const role = row.dataset.role;
-            if (roleCell) {
-                roleCell.innerHTML = `<span class="role-display">${escapeHtml(role)}</span>`;
-            }
-        }
-
-        if (originalActionsHtml !== undefined && actionsCell) {
-            actionsCell.innerHTML = originalActionsHtml;
-        } else if (actionsCell) {
-            const originalActions = actionsCell.getAttribute('data-original-actions');
-            if (originalActions) {
-                actionsCell.innerHTML = originalActions;
-            }
-        }
-
-        if (nicknameDisplay) {
-            nicknameDisplay.textContent = `Nickname: ${row.dataset.nickname || '—'}`;
-        }
-
-        row.classList.remove('editing');
-
-        const editBtn = row.querySelector('.edit-row-btn');
-        if (editBtn) {
-            editBtn.removeEventListener('click', handleEditClick);
-            editBtn.addEventListener('click', handleEditClick);
-        }
+        });
+        editModal.querySelectorAll('[data-account-edit-close]').forEach(el => el.addEventListener('click', closeEditModal));
+        editModal.addEventListener('click', event => {
+            if (event.target === editModal) closeEditModal();
+        });
     }
 
     function handleEditClick(e) {
         const row = e.currentTarget.closest('.account-row');
-        if (!row || row.classList.contains('editing')) return;
-
-        const sectionDisplaySpan = row.querySelector('.section-display');
-        const roleDisplaySpan = row.querySelector('.role-display');
-        const nicknameDisplay = row.querySelector('.nickname-display');
-
-        if (!sectionDisplaySpan || !roleDisplaySpan || !nicknameDisplay) {
-            console.error('Missing display spans in row');
-            return;
-        }
-
-        const originalSectionHtml = sectionDisplaySpan.outerHTML;
-        const originalRoleHtml = roleDisplaySpan.outerHTML;
-        const originalSectionId = row.dataset.sectionId || '';
-        const originalRole = row.dataset.role;
-        const originalNickname = row.dataset.nickname || '';
-
-        const sectionCell = row.querySelector('.section-cell');
-        const roleCell = row.querySelector('.role-cell');
-        const actionsCell = row.querySelector('.actions-cell');
-
-        if (!sectionCell || !roleCell || !actionsCell) {
-            console.error('Missing required cells');
-            return;
-        }
-
-        const sectionSelectHtml = buildSectionSelect(originalSectionId);
-        const roleSelectHtml = buildRoleSelect(originalRole);
-
-        nicknameDisplay.innerHTML = `<input type="text" class="edit-nickname-input" maxlength="255" value="${escapeHtml(originalNickname)}" placeholder="Nickname (optional)" aria-label="Nickname">`;
-        sectionCell.setAttribute('data-original-content', originalSectionHtml);
-        roleCell.setAttribute('data-original-content', originalRoleHtml);
-        sectionCell.innerHTML = sectionSelectHtml;
-        roleCell.innerHTML = roleSelectHtml;
-
-        const originalActionsHtml = actionsCell.innerHTML;
-        actionsCell.setAttribute('data-original-actions', originalActionsHtml);
-        actionsCell.innerHTML = `
-            <div class="action-buttons-wrapper">
-                <button type="button" class="save-row-btn btn-success"><i class="bi bi-check-lg"></i> Save</button>
-                <button type="button" class="cancel-row-btn btn-secondary"><i class="bi bi-x-lg"></i> Cancel</button>
-            </div>
-        `;
-        row.classList.add('editing');
-
-        const saveBtn = actionsCell.querySelector('.save-row-btn');
-        const cancelBtn = actionsCell.querySelector('.cancel-row-btn');
-
-        if (saveBtn) {
-            saveBtn.addEventListener('click', () => saveRowChanges(row, originalSectionId, originalRole, originalNickname));
-        }
-        if (cancelBtn) {
-            cancelBtn.addEventListener('click', () => {
-                cancelRowEdit(row, originalSectionHtml, originalRoleHtml, originalActionsHtml);
-            });
-        }
+        if (row) openEditModal(row);
     }
 
     function attachEditListeners() {

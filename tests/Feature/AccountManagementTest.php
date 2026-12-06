@@ -87,6 +87,51 @@ test('admin can update or clear a user nickname', function () {
     expect($targetUser->fresh()->nickname)->toBeNull();
 });
 
+test('account edit requires the admin password before applying changes', function () {
+    $admin = User::factory()->create(['role' => 'Admin', 'password' => bcrypt('secret-pass')]);
+    $targetUser = User::factory()->create(['role' => 'Employee', 'nickname' => null]);
+    $url = "/account-management/{$targetUser->id}/account";
+    $payload = [
+        'first_name' => 'Sam',
+        'last_name' => 'Cruz',
+        'username' => 'samcruz',
+        'email' => 'sam@example.com',
+        'position' => 'Clerk',
+        'nickname' => 'Sam',
+        'section_id' => null,
+        'role' => 'Technical Inspector',
+    ];
+
+    $this->actingAs($admin)
+        ->patchJson($url, $payload + ['password' => 'wrong'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('password');
+
+    expect($targetUser->fresh()->nickname)->toBeNull();
+
+    $this->patchJson($url, $payload + ['password' => 'secret-pass'])
+        ->assertOk()
+        ->assertJsonPath('success', true);
+
+    expect($targetUser->fresh())
+        ->nickname->toBe('Sam')
+        ->email->toBe('sam@example.com')
+        ->first_name->toBe('Sam')
+        ->role->toBe('Technical Inspector');
+});
+
+test('admin password is verified before the edit form opens', function () {
+    $admin = User::factory()->create(['role' => 'Admin', 'password' => bcrypt('secret-pass')]);
+
+    $this->actingAs($admin)
+        ->postJson(route('account-management.verify-password'), ['password' => 'wrong'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('password');
+
+    $this->postJson(route('account-management.verify-password'), ['password' => 'secret-pass'])
+        ->assertOk();
+});
+
 test('cannot demote the only admin user', function () {
     $admin = User::factory()->create([
         'role' => 'Admin',
