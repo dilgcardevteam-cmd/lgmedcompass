@@ -68,6 +68,35 @@
         gap: 30px;
     }
 
+    .version-label {
+        text-align: center;
+        font-weight: 800;
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 4px;
+        color: #1E3A8A;
+        margin: 0 0 25px;
+    }
+
+    .version-label span {
+        display: inline-block;
+        padding: 6px 18px;
+        background: #fffbeb;
+        border: 2px solid #f6c76f;
+        border-radius: 999px;
+    }
+
+    .container-center {
+        display: flex;
+        justify-content: center;
+        margin-top: 30px;
+    }
+
+    .container-center .card {
+        width: 100%;
+        max-width: 360px;
+    }
+
     /* CARD */
     .card {
         background: white;
@@ -157,6 +186,8 @@
         <p>Developers</p>
     </div>
 
+    <div class="version-label"><span>Version 1 Developers</span></div>
+
     <div class="container">
 
         <!-- Valleree -->
@@ -217,6 +248,28 @@
         </div>
 
 
+    </div>
+
+    <div class="version-label" style="margin-top: 60px;"><span>Version 2 Developer</span></div>
+
+    <div class="container-center" style="margin-top: 0;">
+        <!-- Ian -->
+        <div class="card">
+            <img class="avatar-img"
+                src="https://www.image2url.com/r2/default/images/1796907829307-383cd67c-34be-4689-9fcc-329ad5ca13f6.png"
+                alt="Ian Lhoyd Villaro">
+
+            <div class="name">Ian Lhoyd Agustin Villaro</div>
+            <div class="motto">
+                "It does not dwell on dreams and forget to live" -Albus Dumbledore
+            </div>
+            <div class="role">Full Stack Developer</div>
+
+            <div class="social-links">
+                <a href="https://www.linkedin.com/in/villaro-ian-lhoyd-a-66b416393/" target="_blank"><i class="bi bi-linkedin"></i></a>
+                <a href="https://github.com/Deannny" target="_blank"><i class="bi bi-github"></i></a>
+            </div>
+        </div>
     </div>
 </div>
 
